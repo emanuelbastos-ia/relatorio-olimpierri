@@ -117,6 +117,8 @@
     .hb .row { grid-template-columns: minmax(5.5rem, 8rem) 1fr auto; }
     .funil .step { grid-template-columns: 7.5rem 1fr; }
   }
+  .notas { margin: 0; padding-left: 1.1em; display: grid; gap: 8px; font-size: 0.92rem; line-height: 1.45; }
+  #trabalhista .head h2 .tag { font: 600 0.72rem var(--display); color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 2px 8px; margin-left: 8px; vertical-align: middle; }
 </style>
 </head>
 <body>
@@ -205,6 +207,26 @@
       <div class="card"><h3>Taxa de resposta por mensagem do botão</h3><div class="tbl" id="tb-botao"></div></div>
     </div>
     <p class="muted" id="conv-nota"></p>
+  </section>
+  <section id="trabalhista">
+    <div class="head">
+      <h2>Trabalhista gestante: do anúncio à reunião<span class="tag">campanha 11</span></h2>
+      <p class="take" id="take-trab"></p>
+      <p class="muted">Conversas que chegam no WhatsApp Trabalhista (Guimoo), lidas uma a uma. Testes e mensagens fora do anúncio ficam de fora.</p>
+    </div>
+    <div class="tiles">
+      <div class="card tile hero"><span class="lbl">Conversas (Meta)</span><span class="val" id="tt-conv">—</span><span class="sub" id="tt-conv-sub">—</span></div>
+      <div class="card tile hero"><span class="lbl">Reunião marcada</span><span class="val" id="tt-reu">—</span><span class="sub" id="tt-reu-sub">—</span></div>
+      <div class="card tile"><span class="lbl">Leads lidos</span><span class="val" id="tt-leads">—</span><span class="sub" id="tt-leads-sub">—</span></div>
+      <div class="card tile"><span class="lbl">Contaram o caso</span><span class="val" id="tt-cont">—</span><span class="sub">responderam as 3 perguntas da IA</span></div>
+      <div class="card tile"><span class="lbl">Equipe chamou</span><span class="val" id="tt-eq">—</span><span class="sub">alguém da equipe entrou na conversa</span></div>
+      <div class="card tile"><span class="lbl">Investimento</span><span class="val" id="tt-spend">—</span><span class="sub">com imposto</span></div>
+    </div>
+    <div class="grid">
+      <div class="card"><h3>Funil do atendimento</h3><div class="funil" id="funil-trab"></div></div>
+      <div class="card"><h3>Dia a dia</h3><div class="tbl" id="tb-trab"></div></div>
+    </div>
+    <div class="card"><h3>O que vimos nas conversas</h3><ul class="notas" id="notas-trab"></ul></div>
   </section>
 </main>
 
@@ -417,6 +439,33 @@
     const bm = new Map(); D.conversas_botao.filter((r) => r.dia >= de && r.dia <= ate && daCamp(r)).forEach((r) => { const x = bm.get(r.botao) || { leads: 0, responderam: 0 }; x.leads += r.leads; x.responderam += r.responderam; bm.set(r.botao, x); });
     table($('tb-botao'), ['Mensagem do botão', 'Leads', 'Responderam'],
       [...bm.entries()].sort((a, b) => b[1].leads - a[1].leads).map(([k, x]) => [k, n0(x.leads), n0(x.responderam) + (x.leads ? ' (' + pct0(x.responderam / x.leads) + ')' : '')]));
+
+    // trabalhista (campanha 11)
+    const showT = (camp === 'todas' || camp === '11') && CBY['11'];
+    $('trabalhista').hidden = !showT;
+    if (showT) {
+      const td = (D.trab_dia || []).filter((r) => r.dia >= de && r.dia <= ate);
+      const tm = daily.filter((x) => x.c === '11' && x.d >= de && x.d <= ate);
+      const tS = sum(tm, 'spend'), tC = sum(tm, 'conv');
+      const tL = sum(td, 'leads'), tR = sum(td, 'responderam'), tK = sum(td, 'contaram'), tI = sum(td, 'ia_qualificou'), tE = sum(td, 'equipe_chamou'), tU = sum(td, 'reunioes');
+      $('tt-conv').textContent = n0(tC); $('tt-conv-sub').textContent = tC ? cpc(tS, tC) + ' por conversa' : 'sem conversa no período';
+      $('tt-reu').textContent = n0(tU); $('tt-reu-sub').textContent = tU ? money(tS / tU) + ' por reunião' : 'nenhuma no período';
+      $('tt-leads').textContent = n0(tL); $('tt-leads-sub').textContent = n0(tR) + ' responderam' + (tL ? ' (' + pct0(tR / tL) + ')' : '');
+      $('tt-cont').textContent = n0(tK); $('tt-eq').textContent = n0(tE); $('tt-spend').textContent = money(tS);
+      $('take-trab').replaceChildren(document.createTextNode('No período, '), el('b', null, money(tS)), document.createTextNode(' trouxeram '), el('b', null, n0(tC)),
+        document.createTextNode(' conversas. Das '), el('b', null, n0(tL)), document.createTextNode(' leads lidas, '), el('b', null, n0(tK)),
+        document.createTextNode(' contaram o caso e '), el('b', null, n0(tU)), document.createTextNode(tU === 1 ? ' tem reunião marcada.' : ' têm reunião marcada.'));
+      const ft = $('funil-trab'); ft.replaceChildren();
+      if (!tL) ft.append(el('p', 'empty', 'Nenhuma lead entrou no período.'));
+      else [['Chamaram no WhatsApp', tL], ['Responderam', tR], ['Contaram o caso', tK], ['IA qualificou', tI], ['Equipe chamou', tE], ['Reunião marcada', tU]].forEach(([n, v], i) => {
+        const s2 = el('div', 'step'); const b = el('div', 'bar'); b.style.width = Math.max(10, v / tL * 100) + '%'; b.style.opacity = String(Math.max(0.55, 1 - i * 0.09));
+        b.append(el('b', null, n0(v)), el('small', null, pct0(v / tL))); s2.append(el('span', null, n), b); ft.append(s2); });
+      const dias = [...new Set(tm.map((r) => r.d).concat(td.map((r) => r.dia)))].sort();
+      const rowT = dias.map((d) => { const m = tm.filter((r) => r.d === d), t = td.filter((r) => r.dia === d); const s3 = sum(m, 'spend'), c3 = sum(m, 'conv');
+        return [DIAS[dt(d).getUTCDay()] + ' ' + ddmm(d), money(s3), n0(c3), n0(sum(t, 'leads')), n0(sum(t, 'responderam')), n0(sum(t, 'reunioes'))]; });
+      table($('tb-trab'), ['Dia', 'Investimento', 'Conversas', 'Leads lidos', 'Responderam', 'Reunião'], rowT, ['Período', money(tS), n0(tC), n0(tL), n0(tR), n0(tU)]);
+      const nt = $('notas-trab'); nt.replaceChildren(); (D.trab_notas || []).forEach((x) => nt.append(el('li', null, x)));
+    }
   }
 
   // ---------- period controls ----------
@@ -437,7 +486,7 @@
 
   const at = new Date(D.atualizado_em);
   $('upd').textContent = 'Atualizado em ' + at.toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit' }) + ' às ' + at.toLocaleTimeString('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit' }).replace(':', 'h');
-  $('conv-nota').textContent = 'Cada lead conta no dia em que entrou. As conversas são lidas no WhatsApp da Revisa Previ (ADV Hub até 11/11, Guimoo depois); as de BPC começaram em 23/11. Só contagens, sem dados pessoais. O último dia ainda pode ser revisado pela Meta.';
+  $('conv-nota').textContent = 'Cada lead conta no dia em que entrou. As conversas são lidas no WhatsApp da Revisa Previ (ADV Hub até 11/11, Guimoo depois); as de BPC começaram em 23/11 e as do Trabalhista (número próprio) em 03/12. Só contagens, sem dados pessoais. O último dia ainda pode ser revisado pela Meta.';
 
   // botões de campanha
   const cb = $('camps');
